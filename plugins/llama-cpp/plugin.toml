@@ -1,0 +1,178 @@
+api = 1
+id = "llama-cpp"
+version = "0.2.0"
+needs = ["hf_token"]
+
+[name]
+en = "Deploy GGUF Model (llama.cpp)"
+zh-CN = "部署 GGUF 模型 (llama.cpp)"
+
+[description]
+en = "Serve a Hugging Face GGUF model with prebuilt CUDA llama.cpp on Colab, providing an OpenAI-compatible API, native vision (mmproj), and web chat."
+zh-CN = "使用预编译 CUDA 版 llama.cpp 在 Colab GPU 上部署 Hugging Face GGUF 模型，自动按显存挑选最优量化（含多模态 mmproj 与 MTP 投机解码），提供 OpenAI 兼容 API 与网页对话。"
+
+[provision]
+accelerator = "A100"
+min_vram_mib = 0
+high_mem = false
+
+[[inputs]]
+id = "repo"
+type = "hf-model"
+required = true
+default = "JonathanColetti/Qwen3.8-27B-Uncensored-GGUF"
+[inputs.label]
+en = "Model repository"
+zh-CN = "Hugging Face 模型仓库"
+[inputs.help]
+en = "A Hugging Face repo containing GGUF files, e.g. JonathanColetti/Qwen3.8-27B-Uncensored-GGUF."
+zh-CN = "包含 GGUF 文件的仓库，默认预置免 Token 的 JonathanColetti/Qwen3.8-27B-Uncensored-GGUF。"
+
+[[inputs]]
+id = "quant"
+type = "select"
+options = ["auto", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q3_K_M", "IQ3_M"]
+default = "auto"
+[inputs.label]
+en = "Quantisation"
+zh-CN = "量化版本"
+[inputs.help]
+en = "auto picks the highest-quality quant that fits the assigned GPU memory."
+zh-CN = "auto 会根据实际分配到的 GPU 显存（T4/L4/A100-40G/80G）自动挑选放得下的最佳量化。"
+
+[[inputs]]
+id = "ctx"
+type = "number"
+default = 0
+min = 0
+max = 1048576
+[inputs.label]
+en = "Context length"
+zh-CN = "上下文长度 (Context)"
+[inputs.help]
+en = "0 = model maximum, stepped down automatically if VRAM is tight."
+zh-CN = "0 = 自动使用模型上限，若显存吃紧会自动阶梯缩减。"
+
+[[inputs]]
+id = "port"
+type = "number"
+default = 8000
+min = 1024
+max = 65535
+[inputs.label]
+en = "Server port on the VM"
+zh-CN = "VM 服务端口（禁止 8080）"
+
+[[inputs]]
+id = "alias"
+type = "text"
+[inputs.label]
+en = "Model id in the API"
+zh-CN = "API 模型名称 (Alias)"
+[inputs.help]
+en = "Leave empty to derive from repository name."
+zh-CN = "留空则自动根据仓库名生成。"
+
+[[inputs]]
+id = "kv"
+type = "select"
+options = ["auto", "f16", "q8_0", "q4_0"]
+default = "auto"
+[inputs.label]
+en = "KV cache type"
+zh-CN = "KV 缓存精度"
+
+[[inputs]]
+id = "mmproj"
+type = "text"
+default = "auto"
+[inputs.label]
+en = "Vision projector (mmproj)"
+zh-CN = "视觉投影文件 (mmproj)"
+[inputs.help]
+en = "auto loads if present (f16 preferred), none disables vision to save ~1 GB VRAM."
+zh-CN = "auto：有则加载（优先 f16）；填 none 可关闭视觉模块省下约 1 GB 显存。"
+
+[[inputs]]
+id = "mtp"
+type = "select"
+options = ["auto", "on", "off"]
+default = "auto"
+[inputs.label]
+en = "Speculative decoding (MTP)"
+zh-CN = "MTP 投机解码"
+
+[[inputs]]
+id = "llama_tag"
+type = "text"
+default = "latest"
+[inputs.label]
+en = "llama.cpp build"
+zh-CN = "llama.cpp 版本标签"
+
+[[inputs]]
+id = "api_key"
+type = "secret"
+[inputs.label]
+en = "API key (optional)"
+zh-CN = "访问密钥 API Key（可选）"
+
+[[inputs]]
+id = "extra_args"
+type = "text"
+[inputs.label]
+en = "Extra llama-server arguments"
+zh-CN = "额外 llama-server 启动参数"
+
+[run]
+script = "worker.py"
+
+[[stages]]
+id = "detect"
+[stages.label]
+en = "Check GPU"
+zh-CN = "检测 GPU 硬件"
+
+[[stages]]
+id = "plan"
+[stages.label]
+en = "Plan quantisation & KV"
+zh-CN = "匹配量化与显存方案"
+
+[[stages]]
+id = "download"
+[stages.label]
+en = "Download GGUF weights"
+zh-CN = "下载模型权重"
+
+[[stages]]
+id = "server"
+[stages.label]
+en = "Start llama-server"
+zh-CN = "启动推理服务"
+
+[[stages]]
+id = "warmup"
+[stages.label]
+en = "CUDA JIT warm-up"
+zh-CN = "CUDA 内核预热测速"
+
+[[endpoints]]
+id = "api"
+port_input = "port"
+path = "/v1"
+health = "/health"
+kind = "openai"
+[endpoints.label]
+en = "OpenAI API"
+zh-CN = "OpenAI 兼容 API"
+
+[[endpoints]]
+id = "webui"
+port_input = "port"
+path = "/"
+health = "/health"
+kind = "http"
+[endpoints.label]
+en = "llama.cpp WebUI"
+zh-CN = "llama.cpp 自带对话页"

@@ -1,0 +1,93 @@
+api = 1
+id = "ollama"
+version = "0.1.0"
+
+[name]
+en = "Serve with Ollama"
+zh-CN = "部署 Ollama 服务"
+
+[description]
+en = "Install Ollama on the Colab GPU, pull a Hugging Face GGUF or Ollama library model, and expose an OpenAI + Ollama API."
+zh-CN = "在 Colab GPU 上安装并启动 Ollama，支持直接拉取 hf.co GGUF 仓库或 Ollama 官方模型库，暴露 OpenAI 兼容与原生接口。"
+
+[provision]
+accelerator = "L4"
+min_vram_mib = 0
+high_mem = false
+
+[[inputs]]
+id = "model"
+type = "text"
+required = true
+default = "hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:Q4_K_M"
+[inputs.label]
+en = "Model tag"
+zh-CN = "模型名称 / Tag"
+[inputs.help]
+en = "e.g. hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:Q4_K_M or qwen3:8b"
+zh-CN = "例如 hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:Q4_K_M 或 qwen3:8b"
+
+[[inputs]]
+id = "ctx"
+type = "number"
+default = 16384
+min = 2048
+max = 262144
+[inputs.label]
+en = "Context length (num_ctx)"
+zh-CN = "上下文窗口 (num_ctx)"
+
+[[inputs]]
+id = "port"
+type = "number"
+default = 11434
+min = 1024
+max = 65535
+[inputs.label]
+en = "Ollama port on the VM"
+zh-CN = "VM 服务端口"
+
+[[inputs]]
+id = "keep_alive"
+type = "text"
+default = "30m"
+[inputs.label]
+en = "Keep alive duration"
+zh-CN = "显存常驻时间 (keep_alive)"
+
+[run]
+script = "worker.py"
+
+[[stages]]
+id = "detect"
+[stages.label]
+en = "Check GPU"
+zh-CN = "检测 GPU 硬件"
+
+[[stages]]
+id = "install"
+[stages.label]
+en = "Install & start Ollama"
+zh-CN = "安装并启动 Ollama"
+
+[[stages]]
+id = "pull"
+[stages.label]
+en = "Pull model weights"
+zh-CN = "拉取模型权重"
+
+[[stages]]
+id = "warmup"
+[stages.label]
+en = "Warm up model"
+zh-CN = "加载模型并预热"
+
+[[endpoints]]
+id = "api"
+port_input = "port"
+path = "/v1"
+health = "/api/tags"
+kind = "openai"
+[endpoints.label]
+en = "Ollama OpenAI API"
+zh-CN = "Ollama OpenAI 兼容 API"

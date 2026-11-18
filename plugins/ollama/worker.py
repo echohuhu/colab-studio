@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Colab Studio Ollama plugin worker."""
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+E = os.environ.get
+RUN_DIR = E("PLUGIN_RUN_DIR", "/root/.colab-studio/runs/manual")
+STATUS_FILE = E("PLUGIN_STATUS_FILE", os.path.join(RUN_DIR, "status.json"))
+HEARTBEAT = E("PLUGIN_HEARTBEAT", "")
+NVIDIA_LIB = "/usr/lib64-nvidia"
+
+MODEL = E("PLUGIN_INPUT_MODEL", "hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:Q4_K_M").strip()
+CTX = int(float(E("PLUGIN_INPUT_CTX", "16384") or 16384))
+PORT = int(float(E("PLUGIN_INPUT_PORT", "11434") or 11434))
+KEEP_ALIVE = E("PLUGIN_INPUT_KEEP_ALIVE", "30m").strip() or "30m"
+
+_current_stage = ["detect"]
+_server = [None]
+
+
+def status(state, stage=None, message="", progress=None, outputs=None):
+    if stage:
+        _current_stage[0] = stage
+    doc = {"state": state, "stage": _current_stage[0], "message": message}
+    if progress is not None:
+        doc["progress"] = max(0.0, min(1.0, float(progress)))
+    if outputs is not None:
+        doc["outputs"] = outputs
+    print("[%s] %s/%s: %s" % (time.strftime("%H:%M:%S"), state, doc["stage"], doc["message"]), flush=True)
+    tmp = STATUS_FILE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(doc, fh)
+    os.replace(tmp, STATUS_FILE)
+
+
+def fail(msg):
+    status("failed", message=msg)
+    sys.exit(1)
+
+
+def touch_heartbeat():
+    if not HEARTBEAT:
+        return
+    try:
+        os.makedirs(os.path.dirname(HEARTBEAT), exist_ok=True)
+        with open(HEARTBEAT, "a"):
+            pass
+        os.utime(HEARTBEAT, None)
+    except OSError:
+        pass
+
+
+def heartbeat_while(ev):
+    def loop():
+        while not ev.wait(30):
+            touch_heartbeat()
+    touch_heartbeat()
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def gpu_info():
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip().splitlines()[0]
+        name, mem = [x.strip() for x in out.split(",")[:2]]
+        return name, int(float(mem))
+    except Exception:
+        return None, 0
+
+
+def gpu_used_mib():
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip().splitlines()[0]
+        return int(float(out.strip()))
+    except Exception:
+        return 0
+
+
+def http_json(url, data=None, timeout=30):
+    body = json.dumps(data).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def on_sigterm(*_):
+    p = _server[0]
+    if p is not None and p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except OSError:
+            pass
+    status("failed", message="stopped")
+    os._exit(143)
+
+
+def main():
+    os.makedirs(RUN_DIR, exist_ok=True)
+    signal.signal(signal.SIGTERM, on_sigterm)
+    busy = threading.Event()
+    heartbeat_while(busy)
+
+    if not MODEL:
+        fail("missing model tag")
+    if PORT == 8080:
+        fail("VM port 8080 belongs to Colab; choose another port")
+
+    status("running", "detect", "checking GPU")
+    gpu, vram = gpu_info()
+    status("running", "detect", "%s (%d MiB)" % (gpu, vram) if gpu else "CPU mode")
+
+    status("running", "install", "installing Ollama")
+    if not shutil.which("ollama"):
+        subprocess.run(["bash", "-lc", "curl -fsSL https://ollama.com/install.sh | sh"], check=True)
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PLUGIN_")}
+    env["OLLAMA_HOST"] = "127.0.0.1:%d" % PORT
+    env["OLLAMA_KEEP_ALIVE"] = KEEP_ALIVE
+    env["LD_LIBRARY_PATH"] = "%s:%s" % (NVIDIA_LIB, env.get("LD_LIBRARY_PATH", ""))
+
+    subprocess.run(["pkill", "-x", "ollama"], check=False)
+    time.sleep(1)
+    srv_log = open(os.path.join(RUN_DIR, "ollama.log"), "w")
+    p = subprocess.Popen(["ollama", "serve"], env=env, stdout=srv_log, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    _server[0] = p
+
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        if p.poll() is not None:
+            fail("ollama serve exited prematurely")
+        try:
+            http_json("http://127.0.0.1:%d/api/tags" % PORT, timeout=5)
+            break
+        except Exception:
+            time.sleep(2)
+    else:
+        fail("ollama serve did not become healthy")
+
+    status("running", "pull", "pulling %s" % MODEL, progress=0.1)
+    res = subprocess.run(["ollama", "pull", MODEL], env=env)
+    if res.returncode != 0:
+        fail("ollama pull %s failed" % MODEL)
+
+    status("running", "warmup", "loading model into VRAM (ctx=%d)" % CTX, progress=0.85)
+    t0 = time.time()
+    r = http_json(
+        "http://127.0.0.1:%d/v1/chat/completions" % PORT,
+        {
+            "model": MODEL,
+            "messages": [{"role": "user", "content": "Say hello in one sentence."}],
+            "max_tokens": 64,
+            "options": {"num_ctx": CTX},
+        },
+        timeout=600,
+    )
+    elapsed = max(0.1, time.time() - t0)
+    tokens = (r.get("usage") or {}).get("completion_tokens") or 16
+    tps = round(tokens / elapsed, 1)
+
+    outputs = {
+        "model_id": MODEL,
+        "n_ctx": CTX,
+        "gpu": gpu,
+        "vram_used_mib": gpu_used_mib(),
+        "vram_total_mib": vram,
+        "tok_per_s": tps,
+        "api_path": "/v1",
+    }
+    busy.set()
+    status("ready", "warmup", "%s ready on Ollama (~%s tok/s)" % (MODEL, tps), progress=1.0, outputs=outputs)
+
+    while True:
+        time.sleep(30)
+        if p.poll() is not None:
+            fail("ollama serve exited")
+        try:
+            ps = http_json("http://127.0.0.1:%d/api/ps" % PORT, timeout=10)
+            if ps.get("models"):
+                touch_heartbeat()
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as exc:
+        fail("ollama worker error: %s" % type(exc).__name__)

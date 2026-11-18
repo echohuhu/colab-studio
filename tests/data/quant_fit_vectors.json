@@ -1,0 +1,80 @@
+[
+  {
+    "name": "qwen38_27b_t4_15gb_auto",
+    "quant": "auto",
+    "files": [
+      ["Qwen3.8-27B-Uncensored-F16.gguf", 54400000000],
+      ["Qwen3.8-27B-Uncensored-Q8_0.gguf", 28900000000],
+      ["Qwen3.8-27B-Uncensored-Q6_K.gguf", 22300000000],
+      ["Qwen3.8-27B-Uncensored-Q5_K_M.gguf", 19200000000],
+      ["Qwen3.8-27B-Uncensored-Q4_K_M.gguf", 16800000000],
+      ["Qwen3.8-27B-Uncensored-IQ4_XS.gguf", 15300000000],
+      ["Qwen3.8-27B-Uncensored-Q3_K_M.gguf", 13400000000],
+      ["Qwen3.8-27B-Uncensored-IQ3_M.gguf", 12100000000]
+    ],
+    "input": {
+      "vram_mib": 15360,
+      "ctx": 0,
+      "model_ctx": 262144,
+      "kv_bytes_per_token": 65536,
+      "mmproj_bytes": 0,
+      "kv": null
+    },
+    "expect": { "quant": "IQ3_M", "kv": "q8_0", "ctx": 32768 }
+  },
+  {
+    "name": "qwen38_27b_l4_22gb_auto_with_mmproj",
+    "quant": "auto",
+    "files": [
+      ["Qwen3.8-27B-Uncensored-Q8_0.gguf", 28900000000],
+      ["Qwen3.8-27B-Uncensored-Q6_K.gguf", 22300000000],
+      ["Qwen3.8-27B-Uncensored-Q5_K_M.gguf", 19200000000],
+      ["Qwen3.8-27B-Uncensored-Q4_K_M.gguf", 16800000000],
+      ["Qwen3.8-27B-Uncensored-IQ4_XS.gguf", 15300000000]
+    ],
+    "input": {
+      "vram_mib": 23034,
+      "ctx": 0,
+      "model_ctx": 262144,
+      "kv_bytes_per_token": 65536,
+      "mmproj_bytes": 950000000,
+      "kv": null
+    },
+    "expect": { "quant": "IQ4_XS", "kv": "q8_0", "ctx": 131072 }
+  },
+  {
+    "name": "qwen38_27b_a100_80gb_auto",
+    "quant": "auto",
+    "files": [
+      ["Qwen3.8-27B-Uncensored-F16.gguf", 54400000000],
+      ["Qwen3.8-27B-Uncensored-Q8_0.gguf", 28900000000],
+      ["Qwen3.8-27B-Uncensored-Q4_K_M.gguf", 16800000000]
+    ],
+    "input": {
+      "vram_mib": 81920,
+      "ctx": 0,
+      "model_ctx": 262144,
+      "kv_bytes_per_token": 65536,
+      "mmproj_bytes": 950000000,
+      "kv": null
+    },
+    "expect": { "quant": "Q8_0", "kv": "f16", "ctx": 262144 }
+  },
+  {
+    "name": "fixed_quant_too_large_lists_fitting",
+    "quant": "Q8_0",
+    "files": [
+      ["Qwen3.8-27B-Uncensored-Q8_0.gguf", 28900000000],
+      ["Qwen3.8-27B-Uncensored-Q4_K_M.gguf", 16800000000]
+    ],
+    "input": {
+      "vram_mib": 23034,
+      "ctx": 0,
+      "model_ctx": 262144,
+      "kv_bytes_per_token": 65536,
+      "mmproj_bytes": 0,
+      "kv": null
+    },
+    "expect_error_fitting": ["Q4_K_M"]
+  }
+]

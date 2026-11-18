@@ -1,0 +1,20 @@
+# Compiled binaries
+/colab-studio
+/colab-studio.exe
+/bin/
+/dist/
+*.out
+coverage.txt
+
+# Frontend dependencies (embedded bundle in internal/webui/dist/ IS tracked so `go install` works without Node)
+web/node_modules/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS & secrets
+.DS_Store
+.env
+.env.*

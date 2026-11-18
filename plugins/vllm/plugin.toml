@@ -1,0 +1,116 @@
+api = 1
+id = "vllm"
+version = "0.1.0"
+needs = ["hf_token"]
+
+[name]
+en = "Serve with vLLM"
+zh-CN = "部署 vLLM 高并发推理"
+
+[description]
+en = "Deploy Hugging Face safetensors / AWQ / FP8 models with vLLM for high-throughput OpenAI-compatible inference."
+zh-CN = "使用 vLLM 在 Colab GPU 上部署标准权重 / AWQ / GPTQ / FP8 模型，提供高吞吐 OpenAI 兼容服务。"
+
+[provision]
+accelerator = "A100"
+min_vram_mib = 0
+high_mem = false
+
+[[inputs]]
+id = "model"
+type = "text"
+required = true
+default = "Qwen/Qwen3-8B"
+[inputs.label]
+en = "Hugging Face Model ID"
+zh-CN = "Hugging Face 模型 ID"
+
+[[inputs]]
+id = "quantization"
+type = "select"
+options = ["auto", "none", "awq", "gptq", "fp8"]
+default = "auto"
+[inputs.label]
+en = "Quantization"
+zh-CN = "量化方式"
+
+[[inputs]]
+id = "max_model_len"
+type = "number"
+default = 8192
+min = 1024
+max = 131072
+[inputs.label]
+en = "Max model length"
+zh-CN = "最大上下文长度"
+
+[[inputs]]
+id = "gpu_mem_util"
+type = "number"
+default = 92
+min = 50
+max = 98
+[inputs.label]
+en = "GPU memory utilization (%)"
+zh-CN = "显存占用上限 (%)"
+
+[[inputs]]
+id = "port"
+type = "number"
+default = 8000
+min = 1024
+max = 65535
+[inputs.label]
+en = "Server port on the VM"
+zh-CN = "VM 服务端口"
+
+[[inputs]]
+id = "api_key"
+type = "secret"
+[inputs.label]
+en = "API key (optional)"
+zh-CN = "API Key（可选）"
+
+[[inputs]]
+id = "extra_args"
+type = "text"
+[inputs.label]
+en = "Extra vllm serve arguments"
+zh-CN = "额外启动参数"
+
+[run]
+script = "worker.py"
+
+[[stages]]
+id = "detect"
+[stages.label]
+en = "Check GPU"
+zh-CN = "检测 GPU 硬件"
+
+[[stages]]
+id = "install"
+[stages.label]
+en = "Install vLLM"
+zh-CN = "安装 vLLM 依赖"
+
+[[stages]]
+id = "serve"
+[stages.label]
+en = "Load model & start vLLM"
+zh-CN = "加载权重并启动服务"
+
+[[stages]]
+id = "warmup"
+[stages.label]
+en = "Warm up endpoint"
+zh-CN = "接口预热测试"
+
+[[endpoints]]
+id = "api"
+port_input = "port"
+path = "/v1"
+health = "/health"
+kind = "openai"
+[endpoints.label]
+en = "vLLM OpenAI API"
+zh-CN = "vLLM OpenAI API"

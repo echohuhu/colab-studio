@@ -1,0 +1,80 @@
+api = 1
+id = "comfyui"
+version = "0.1.0"
+
+[name]
+en = "Launch ComfyUI Studio"
+zh-CN = "启动 ComfyUI 图像工作流"
+
+[description]
+en = "Clone ComfyUI + ComfyUI-Manager on Colab GPU, optionally download a checkpoint, and expose the web UI."
+zh-CN = "在 Colab GPU 上一键拉起 ComfyUI + Manager，可选自动下载 Checkpoint 权重并映射 Web 界面到本地。"
+
+[provision]
+accelerator = "T4"
+min_vram_mib = 0
+high_mem = false
+
+[[inputs]]
+id = "checkpoint_url"
+type = "text"
+[inputs.label]
+en = "Checkpoint download URL (optional)"
+zh-CN = "Checkpoint 模型直链（可选）"
+[inputs.help]
+en = "Direct .safetensors URL saved into models/checkpoints/."
+zh-CN = "可选填入 .safetensors 直链，将自动下载至 models/checkpoints/。"
+
+[[inputs]]
+id = "port"
+type = "number"
+default = 8188
+min = 1024
+max = 65535
+[inputs.label]
+en = "ComfyUI port on the VM"
+zh-CN = "VM 服务端口"
+
+[[inputs]]
+id = "extra_args"
+type = "text"
+[inputs.label]
+en = "Extra main.py arguments"
+zh-CN = "额外启动参数"
+
+[run]
+script = "worker.py"
+
+[[stages]]
+id = "detect"
+[stages.label]
+en = "Check GPU"
+zh-CN = "检测 GPU 硬件"
+
+[[stages]]
+id = "install"
+[stages.label]
+en = "Install ComfyUI"
+zh-CN = "安装 ComfyUI 与依赖"
+
+[[stages]]
+id = "models"
+[stages.label]
+en = "Download checkpoint"
+zh-CN = "下载 Checkpoint 模型"
+
+[[stages]]
+id = "serve"
+[stages.label]
+en = "Start ComfyUI WebUI"
+zh-CN = "启动 ComfyUI Web 服务"
+
+[[endpoints]]
+id = "webui"
+port_input = "port"
+path = "/"
+health = "/system_stats"
+kind = "http"
+[endpoints.label]
+en = "ComfyUI WebUI"
+zh-CN = "ComfyUI 工作台"
